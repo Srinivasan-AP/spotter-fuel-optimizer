@@ -1,16 +1,17 @@
-# Progress
-
-- [x] Inspect the original uploaded CSV directly and include source copy.
-- [x] Verify latest stable Django 6.1.4 and compatible DRF 3.18.3.
-- [x] Verify current HeiGIT/OpenRouteService host, route path, request/response, quotas and attribution.
-- [x] Include official Census 2026 Gazetteer Places data and validate its record layout.
-- [x] Implement Django project, API, route matching, local place resolution, importer and DP optimizer.
-- [x] Add independent exhaustive reference comparison, routing mocks, importer/layout tests and API endpoint tests.
-- [x] Run full source import: 6,120 stations imported; 506 station IDs skipped for missing/ambiguous city matches; 26 exact duplicates removed; 620 Canadian rows excluded.
-- [x] Verify every imported price equals the deduplicated median; zero mismatches and zero Canadian station rows persisted.
-- [x] Run full Django suite: 9 tests passed; system check clean; migration state clean.
-- [x] Add README, Postman collection, Loom script, CSV analysis, portable handoff and GitHub Actions check workflow.
-- [x] Live HeiGIT Directions request verified with HTTP 200; full Django API verified on Austin–Dallas (196.32 miles) and Austin–El Paso (578.62 miles). The longer route returned three selected stops and estimated $22.74 in purchases; starting tank cost remained excluded.
-- [x] Confirmed `.env`, SQLite database, and Python cache files are excluded from Git; local key is not part of the shareable project source.
-
-Last checkpoint: 17 Dec 2026. Live routing was verified using the local `.env`; do not include that file in any public copy.
+# Progress checklist
+- [x] M1 Inspect CSV, document findings, draft architecture (docs/CSV_ANALYSIS.md, docs/ARCHITECTURE.md, scripts/inspect_csv.py)
+- [x] M2 Provider decision (OSRM + abstraction), Django/DRF versions pinned, greedy algorithm finalised and DP-verified (docs/PROVIDER_NOTES.md)
+- [x] M3 Django backend: models, gazetteer + fuel importers (+ management commands), OSRM provider + cache, local geocoding, corridor matching, `POST /api/v1/route/optimize/`, `GET /api/v1/health/`
+- [x] M4 Fuel optimisation (optimizer/services/fuel.py), verified equal to exact DP (tests/reference_dp.py)
+- [x] M5 Tests: **110 passed, 2 skipped** (the 2 are opt-in live tests). Added: throttling (429), error envelope (400/405/415/429), Nominatim (mocked), management commands, zero-length route, uncached failures, cache expiry, grid-matcher vs brute force, synthetic scale test (6,700 stations / 20,000-point route, ~0.4 s)
+- [x] M6 README (final), Postman collection + environment (`postman/`, examples from MOCKED route + SYNTHETIC stations), `.env.example`, `scripts/smoke_live.py`
+- [x] M7 Loom script (docs/LOOM_SCRIPT.md, ~4:10 spoken)
+- [x] Author-reported live run (2026-12-17): gazetteer + fuel import (6,223/6,738 located), live OSRM Dallas->Chicago 963.23 mi, $135.05, 4 stops; 2 opt-in live tests passed. See README 'Live verification log'.
+- [x] Bug found by real data: large cities unmatched (gazetteer naming quirks) -> tiered matching in optimizer/places.py + `explain_unmatched` command; 110 tests pass. Author re-import: 6,291 located / 304 unmatched / 31 ambiguous (was 6,223 / 374 / 29).
+- [x] 'Town of Pecos city' gazetteer prefix bug fixed (+regression test, 110 tests). Remaining misses diagnosed as absent-from-Places-file or truly ambiguous; left excluded by design.
+- [x] Author-reported live checks (2026-12-18): 6,300 located after Pecos fix; cache hit on repeat request; El Paso->Dallas sparse route OK; outside_usa validation; map has route+start+finish+4 stops (9,655 coords).
+- [x] Postman collection run on live server (author-reported): 28 passed, 0 failed, 0 errors.
+- [x] geojson.io visual check (author-reported): route Dallas->Chicago, 4 stop markers on the route.
+- [ ] STILL PENDING (author actions): GitHub push + Loom recording.
+- (superseded) STILL UNCONFIRMED LIVE: (original item:) NEEDS REAL NETWORK (not verified, see README table): (a) download/load real Census Gazetteer and read real match stats; (b) live OSRM call (`LIVE_OSRM=1 pytest tests/test_live_optional.py` or `python scripts/smoke_live.py`); (c) real end-to-end result; (d) optional Nominatim
+- [ ] Before submitting: record Loom, push to GitHub, (optional) re-run `python scripts/build_postman_collection.py` after any API change

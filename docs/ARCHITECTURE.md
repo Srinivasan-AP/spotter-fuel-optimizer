@@ -1,17 +1,24 @@
-# Architecture
+# Architecture (as implemented - see README "Architecture" and PORTABLE_HANDOFF.md for the current state)
 
-Request validation accepts either Census city/state labels or latitude/longitude. City/state is resolved locally from imported Census Places. Exactly one hosted HeiGIT/OpenRouteService Directions V2 call returns the driving route and GeoJSON line. Candidate stations are selected from a latitude/longitude bounding prefilter, then projected onto the route polyline locally. No geocoder or directions API is called per station. The optimizer uses a one-mile dynamic-programming grid and minimizes purchases at candidate prices while preserving the full-tank limit. The endpoint returns route, estimates, and explicit data quality notes.
+Flow: validate request -> geocode start/finish (provider call(s)) -> ONE directions call -> decode geometry locally ->
+select stations near route from local DB (bounding box, then point-to-polyline distance) -> optimise locally -> respond (GeoJSON + stops + cost).
 
-## Components
+Layout (implemented; routing is OSRM behind a provider interface):
+```
+config/                 Django settings/urls (env-driven)
+optimizer/
+  models.py             Station (id, name, city, state, price, lat, lon, geo_precision)
+  services/routing.py   provider client (timeouts, retries, error mapping), cache
+  services/geo.py       polyline decode, haversine, projection onto route, cumulative distance
+  services/stations.py  corridor query
+  services/optimizer.py pure-function fuel algorithm (no Django/IO)
+  management/commands/import_fuel_prices.py
+  views.py serializers.py
+tests/  scripts/  data/  docs/
+```
 
-- `optimizer/models.py`: local Gazetteer place points and aggregated station prices.
-- `optimizer/management/commands/import_fuel_prices.py`: normalized import, exact duplicate removal, Canada exclusion, unique city matching, median price aggregation.
-- `optimizer/services/routing.py`: authenticated one-request HeiGIT Directions v2 client with timeouts and normalized errors.
-- `optimizer/services/geography.py`: haversine distance and nearest point on route segment.
-- `optimizer/services/optimizer.py`: pure dynamic program on mile/fuel-unit states; independent exhaustive reference in tests.
-- `optimizer/views.py`: API orchestration and provider/corridor data-quality response.
-- SQLite is selected for an uncomplicated portable assessment checkout; it can be swapped for PostgreSQL without changing the optimizer.
+## Optimisation model (implemented in optimizer/services/fuel.py, DP-verified)
+Stations sit at positions x_i (miles along route) with price p_i; tank 50 gal = 500 mi at 10 MPG. Classic "gas station problem" on a line.
+Greedy rule: at each station, if a strictly cheaper station is reachable within a full tank, buy only enough to reach it; otherwise fill the tank (or just enough to reach the destination). Under the model (fixed prices, exact positions, unlimited purchase, start tank full, destination as a zero-price terminal) this is optimal, and it will be unit-tested against a brute-force/DP checker on random instances. Optimality is relative to station positions that are only city-centroid approximations; the README must say so.
 
-## Cost and location assumptions
-
-The initial tank starts full; its cost is sunk and excluded. Route distance divided by 10 MPG reports total fuel consumed; stop gallons report purchases. Centroid accuracy and route corridor matching are the dominant uncertainty. A one-mile bin rounds station positions forward and total route length upward, so fuel feasibility errs conservatively. ORS driving-car profiles are standard-car routing, not heavy-truck restrictions or commercial-vehicle navigation.
+Open assumption **[CONFIRM]**: is the initial full tank free (cost counted only for fuel bought) or priced? Proposed default: initial tank excluded from cost, stated in response and README.

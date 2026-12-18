@@ -1,5 +1,8 @@
 __pycache__/
-*.py[cod]
+*.pyc
 .venv/
+venv/
+db.sqlite3
 .env
-*.sqlite3
+.pytest_cache/
+data/gazetteer/
